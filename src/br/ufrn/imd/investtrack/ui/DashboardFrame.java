@@ -14,6 +14,9 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
 import java.awt.*;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +28,7 @@ CarteiraService executa compras e vendas, e CarteiraRepository fornece os ativos
 */
 public final class DashboardFrame extends JFrame {
 	private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+	private static final DateTimeFormatter FORMATO_DATA = DateTimeFormatter.ofPattern("dd/MM/uuuu");
 	private static final Color FUNDO = new Color(12, 12, 12);
 	private static final Color SUPERFICIE = new Color(25, 25, 25);
 	private static final Color BORDA = new Color(56, 56, 56);
@@ -98,7 +102,14 @@ public final class DashboardFrame extends JFrame {
 		JButton comprar = new JButton("Comprar ativo");
 		configurarBotao(comprar);
 		comprar.addActionListener(e -> comprarAtivo());
-		barra.add(comprar, BorderLayout.EAST);
+		JButton aplicarRendaFixa = new JButton("Investir em renda fixa");
+		configurarBotao(aplicarRendaFixa);
+		aplicarRendaFixa.addActionListener(e -> investirRendaFixa());
+		JPanel acoes = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+		acoes.setOpaque(false);
+		acoes.add(comprar);
+		acoes.add(aplicarRendaFixa);
+		barra.add(acoes, BorderLayout.EAST);
 		conteudo.add(barra, BorderLayout.NORTH);
 		JScrollPane rolagem = new JScrollPane(tabela);
 		rolagem.setBorder(BorderFactory.createLineBorder(BORDA));
@@ -181,8 +192,13 @@ public final class DashboardFrame extends JFrame {
 	}
 	// Abre a confirmacao de compra e devolve a opcao escolhida pelo usuario.
 	private int confirmarCompra(JPanel formulario) {
+		return confirmarOperacao(formulario, "Comprar ativo");
+	}
+
+	// Exibe um formulario de operacao e retorna a escolha no dialogo estilizado.
+	private int confirmarOperacao(JPanel formulario, String titulo) {
 		JOptionPane painel = new JOptionPane(formulario, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
-		Object resposta = exibirDialogo(painel, "Comprar ativo");
+		Object resposta = exibirDialogo(painel, titulo);
 		if (resposta instanceof Integer) {
 			return ((Integer) resposta).intValue();
 		}
@@ -249,7 +265,7 @@ public final class DashboardFrame extends JFrame {
 			}
 		});
 	}
-// Exibe um seletor de moedas para cripto e mantém ticker/nome editáveis para ações.
+// Exibe seletores de ações e criptomoedas e registra a compra pelo serviço da carteira.
 	private void comprarAtivo() {
 		JComboBox<String> tipo = new JComboBox<>(new String[]{"Ação", "Criptomoeda"});
 		configurarComboBox(tipo);
@@ -267,7 +283,7 @@ public final class DashboardFrame extends JFrame {
 			new AcaoDisponivel("Petrobras", "PETR4"),
 			new AcaoDisponivel("Vale", "VALE3"),
 			new AcaoDisponivel("Itaú Unibanco", "ITUB4"),
-			new AcaoDisponivel("Taesa", "TAEE11")
+			new AcaoDisponivel("Magazine Luiza", "MGLU3")
 		});
 		configurarComboBox(acao);
 		JTextField quantidade = new JTextField(16);
@@ -338,12 +354,67 @@ public final class DashboardFrame extends JFrame {
 		}
 	}
 
+
+	// Abre o formulario para aplicar em renda fixa com taxa e vencimento.
+	private void investirRendaFixa() {
+		JTextField nome = new JTextField(16);
+		JTextField valor = new JTextField(16);
+		JTextField taxaAnual = new JTextField(16);
+		JTextField vencimento = new JTextField(16);
+		vencimento.setText(LocalDate.now().plusYears(1).format(FORMATO_DATA));
+
+		JPanel formulario = new JPanel(new GridLayout(0, 2, 8, 8));
+		formulario.setOpaque(false);
+		formulario.add(new JLabel("Nome da aplicação:"));
+		formulario.add(nome);
+		formulario.add(new JLabel("Valor aplicado (R$):"));
+		formulario.add(valor);
+		formulario.add(new JLabel("Taxa anual (%):"));
+		formulario.add(taxaAnual);
+		formulario.add(new JLabel("Vencimento (DD/MM/AAAA):"));
+		formulario.add(vencimento);
+		formulario.add(new JLabel(""));
+		JLabel observacao = new JLabel("Mesmo nome adiciona valor à aplicação existente.");
+		observacao.setForeground(CINZA);
+		formulario.add(observacao);
+
+		while (true) {
+			if (confirmarOperacao(formulario, "Investir em renda fixa") != JOptionPane.OK_OPTION) {
+				return;
+			}
+			try {
+				String nomeAplicacao = nome.getText().trim();
+				if (nomeAplicacao.isEmpty()) {
+					throw new IllegalArgumentException("Informe o nome da aplicação.");
+				}
+				LocalDate dataVencimento;
+				try {
+					dataVencimento = LocalDate.parse(vencimento.getText().trim(), FORMATO_DATA);
+				} catch (DateTimeParseException erro) {
+					throw new IllegalArgumentException("Informe o vencimento no formato DD/MM/AAAA.");
+				}
+				service.investirRendaFixa(nomeAplicacao,
+						lerNumero(valor.getText(), "valor aplicado"),
+						lerTaxaAnual(taxaAnual.getText()),
+						dataVencimento);
+				atualizarCarteira();
+				mostrarMensagem("Aplicação registrada com sucesso.", "Renda fixa", JOptionPane.INFORMATION_MESSAGE);
+				return;
+			} catch (IllegalArgumentException erro) {
+				mostrarMensagem(erro.getMessage(), "Confira os dados", JOptionPane.ERROR_MESSAGE);
+			}
+		}
+	}
+
 	// Lê a quantidade do item selecionado e registra a venda pelo serviço da carteira.
 	private void venderSelecionado() {
 		int linha = tabela.getSelectedRow();
 		if (linha < 0) return;
 		AtivoFinanceiro ativo = modelo.getAtivoAt(tabela.convertRowIndexToModel(linha));
-		if (ativo instanceof RendaFixa) return;
+		if (ativo instanceof RendaFixa rendaFixa) {
+			resgatarRendaFixa(rendaFixa);
+			return;
+		}
 		String texto = solicitarEntrada("Quantidade de " + ativo.getTicker() + " para vender:", "Vender ativo");
 		if (texto == null) return;
 		try {
@@ -352,6 +423,21 @@ public final class DashboardFrame extends JFrame {
 			mostrarMensagem("Venda registrada com sucesso.", "Venda", JOptionPane.INFORMATION_MESSAGE);
 		} catch (AtivoNaoEncontradoException | SaldoInsuficienteException | IllegalArgumentException erro) {
 			mostrarMensagem(erro.getMessage(), "Não foi possível vender", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
+
+	// Solicita um valor em reais e registra o resgate da aplicação selecionada.
+	private void resgatarRendaFixa(RendaFixa rendaFixa) {
+		String disponivel = NumberFormat.getCurrencyInstance(PT_BR).format(rendaFixa.calcularValorAtual());
+		String texto = solicitarEntrada("Valor para resgatar (disponível " + disponivel + "):", "Resgatar renda fixa");
+		if (texto == null) return;
+		try {
+			String mensagem = service.resgatarRendaFixa(rendaFixa.getTicker(), lerNumero(texto, "valor do resgate"));
+			atualizarCarteira();
+			mostrarMensagem(mensagem, "Resgate de renda fixa", JOptionPane.INFORMATION_MESSAGE);
+		} catch (AtivoNaoEncontradoException | SaldoInsuficienteException | IllegalArgumentException erro) {
+			mostrarMensagem(erro.getMessage(), "Não foi possível resgatar", JOptionPane.ERROR_MESSAGE);
 		}
 	}
 
@@ -391,8 +477,15 @@ public final class DashboardFrame extends JFrame {
 	// Habilita venda para ativos negociaveis; renda fixa usa a operação de resgate.
 	private void atualizarBotaoVender() {
 		int linha = tabela.getSelectedRow();
-		vender.setEnabled(linha >= 0
-				&& !(modelo.getAtivoAt(tabela.convertRowIndexToModel(linha)) instanceof RendaFixa));
+		if (linha < 0) {
+			vender.setText("Vender");
+			vender.setEnabled(false);
+			return;
+		}
+		AtivoFinanceiro ativo = modelo.getAtivoAt(tabela.convertRowIndexToModel(linha));
+		boolean rendaFixa = ativo instanceof RendaFixa;
+		vender.setText(rendaFixa ? "Resgatar" : "Vender");
+		vender.setEnabled(true);
 	}
 
 	// Aceita ponto ou vírgula decimal e rejeita números inválidos ou não positivos.
@@ -408,8 +501,22 @@ public final class DashboardFrame extends JFrame {
 		}
 	}
 
-/** Nome amigável e ticker BRL usados no seletor de criptomoedas. */
-	/** Nome de exibição e ticker de uma ação disponível no seletor da compra. */
+
+	// Converte uma taxa digitada em percentual para a fração anual usada pelo modelo.
+	private static double lerTaxaAnual(String texto) {
+		String valor = texto == null ? "" : texto.trim().replace(" ", "");
+		if (valor.contains(",")) valor = valor.replace(".", "").replace(',', '.');
+		try {
+			double percentual = Double.parseDouble(valor);
+			if (!Double.isFinite(percentual) || percentual < 0.0) throw new NumberFormatException();
+			return percentual / 100.0;
+		} catch (NumberFormatException erro) {
+			throw new IllegalArgumentException("Informe a taxa anual como percentual não negativo, por exemplo 10,5.");
+		}
+	}
+
+
+	/** Nome e ticker de uma ação no seletor de compra. */
 	private static final class AcaoDisponivel {
 		private final String nome;
 		private final String ticker;

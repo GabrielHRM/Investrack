@@ -30,9 +30,10 @@ class ProvedorApiRealTest {
     }
 
     @Test
-    void acaoAindaNaoTemApiELancaCotacaoIndisponivel() {
-        ProvedorApiReal provedor = new ProvedorApiReal();
+    void extraiPrecoDaRespostaDaBrapi() throws Exception {
+        String resposta = "{\"results\":[{\"requestedSymbol\":\"PETR4\",\"data\":{\"regularMarketPrice\":36.65}}]}";
 
-        assertThrows(CotacaoIndisponivelException.class, () -> provedor.buscarCotacaoAtual("PETR4"));
+        assertEquals(36.65, ProvedorApiReal.extrairPrecoBrapi(resposta), 1.0e-9);
     }
 }
+

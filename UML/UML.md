@@ -172,10 +172,9 @@ classDiagram
     CalculadoraIRService ..> Tributavel : percorre a lista
 ```
 
-## 2. Diagrama de Classes — parte 2: monitoramento, alertas e interface
+## 2. Diagrama de Classes — parte 2: monitoramento e interface
 
-Provedores de cotação (Strategy), monitor e observadores (Observer) e a interface em Swing.
-`AtivoFinanceiro` e `CarteiraRepository` aparecem resumidos aqui; os detalhes estão na parte 1.
+O diagrama abaixo descreve a implementação atual. O monitor escolhe o provedor pela opção de inicialização; não há alternância de provedor na tela nem Observer, alertas ou gráficos.
 
 ```mermaid
 classDiagram
@@ -186,21 +185,32 @@ classDiagram
             <<interface>>
             + buscarCotacaoAtual(ticker: String) double
         }
-        class ObservadorMercado {
-            <<interface>>
-            + aoAtualizarCotacao(ticker: String, cotacaoAnterior: double, cotacaoAtual: double) void
-        }
     }
 
     namespace api {
         class ProvedorApiReal {
+            - URL_BINANCE: String$
+            - URL_BRAPI: String$
+            - CACHE_ACAO_MILLIS: long$
+            - RETENTATIVA_ACAO_MILLIS: long$
             - cliente: HttpClient
-            - gson: Gson
+            - cacheAcoes: Map~String, CotacaoArmazenada~
+            - falhasAcoes: Map~String, FalhaArmazenada~
             + ProvedorApiReal()
             + buscarCotacaoAtual(ticker: String) double
             - buscarNaBinance(ticker: String) double
             - buscarNaBrapi(ticker: String) double
-            - buscarNaAwesome(par: String) double
+            - registrarFalha(ticker: String, anterior: CotacaoArmazenada, mensagem: String) double
+            + extrairPrecoBinance(json: String)$ double
+            + extrairPrecoBrapi(json: String)$ double
+        }
+        class CotacaoArmazenada {
+            - preco: double
+            - instante: long
+        }
+        class FalhaArmazenada {
+            - instante: long
+            - mensagem: String
         }
         class ProvedorSimulado {
             - VARIACAO_MAXIMA: double$
@@ -213,113 +223,62 @@ classDiagram
 
     namespace service {
         class MonitorMercadoService {
-            - INDICADORES_CAMBIO: List~String~$
             - INTERVALO_SEGUNDOS: int$
-            - provedor: ProvedorCotacao
             - repositorio: CarteiraRepository
-            - observadores: List~ObservadorMercado~
-            - ultimasCotacoes: Map~String, Double~
+            - provedor: ProvedorCotacao
             - agendador: ScheduledExecutorService
             + MonitorMercadoService(provedor: ProvedorCotacao, repositorio: CarteiraRepository)
-            + adicionarObservador(o: ObservadorMercado) void
-            + removerObservador(o: ObservadorMercado) void
             + setProvedor(provedor: ProvedorCotacao) void
             + iniciar() void
             + parar() void
             + isRodando() boolean
             + executarCiclo() void
-            - notificarObservadores(ticker: String, anterior: double, atual: double) void
         }
-    }
-
-    namespace observer {
-        class ReceptorAlerta {
-            <<interface>>
-            + receberAlerta(alerta: Alerta) void
-        }
-        class Alerta {
-            - ticker: String
-            - mensagem: String
-            - nivel: NivelAlerta
-            - horario: LocalDateTime
-            + Alerta(ticker: String, mensagem: String, nivel: NivelAlerta)
-        }
-        class NivelAlerta {
-            <<enumeration>>
-            INFO
-            ATENCAO
-            CRITICO
-        }
-        class DetectorVolatilidade {
-            - limitePct: double
-            - repositorio: CarteiraRepository
-            - receptor: ReceptorAlerta
-            + DetectorVolatilidade(limitePct: double, repositorio: CarteiraRepository, receptor: ReceptorAlerta)
-            + aoAtualizarCotacao(ticker: String, cotacaoAnterior: double, cotacaoAtual: double) void
-        }
-        class AlertaPrecoAlvo {
-            - alvos: Map~String, Double~
-            - receptor: ReceptorAlerta
-            + AlertaPrecoAlvo(receptor: ReceptorAlerta)
-            + definirAlvo(ticker: String, precoAlvo: double) void
-            + aoAtualizarCotacao(ticker: String, cotacaoAnterior: double, cotacaoAtual: double) void
-        }
-        class HistoricoOscilacoes {
-            - MAX_PONTOS: int$
-            - historico: Map~String, Deque~Double~~
-            + aoAtualizarCotacao(ticker: String, cotacaoAnterior: double, cotacaoAtual: double) void
-            + listarHistorico(ticker: String) List~Double~
-        }
+        class CarteiraService
     }
 
     namespace model {
         class AtivoFinanceiro {
             <<abstract>>
-            + avaliarCenario(variacaoPct: double)* String
+            + atualizarCotacao(novaCotacao: double) void
         }
+        class RendaFixa
     }
 
     namespace repository {
         class CarteiraRepository {
             <<Singleton>>
             + listarTickersMonitorados() Set~String~
+            + listarTodos() List~AtivoFinanceiro~
             + buscar(ticker: String) AtivoFinanceiro
         }
     }
 
-    namespace exception {
-        class CotacaoIndisponivelException
-    }
-
     namespace ui {
         class DashboardFrame {
-            - carteiraService: CarteiraService
-            - monitor: MonitorMercadoService
-            - historico: HistoricoOscilacoes
-            - modeloTabela: CarteiraTableModel
+            - service: CarteiraService
+            - repositorio: CarteiraRepository
+            - modelo: CarteiraTableModel
             - tabela: JTable
-            - listaAlertas: DefaultListModel~String~
-            - botaoModoSimulado: JToggleButton
-            + DashboardFrame(carteiraService: CarteiraService, monitor: MonitorMercadoService, historico: HistoricoOscilacoes)
-            + aoAtualizarCotacao(ticker: String, cotacaoAnterior: double, cotacaoAtual: double) void
-            + receberAlerta(alerta: Alerta) void
-            - alternarProvedor() void
-            - abrirDialogoCompra() void
-            - abrirDialogoVenda() void
-            - atualizarResumo() void
+            - vender: JButton
+            - patrimonio: JLabel
+            - lucro: JLabel
+            - status: JLabel
+            + DashboardFrame(service: CarteiraService, repositorio: CarteiraRepository)
+            - comprarAtivo() void
+            - investirRendaFixa() void
+            - venderSelecionado() void
+            - resgatarRendaFixa(rendaFixa: RendaFixa) void
+            - atualizarCarteira() void
         }
         class CarteiraTableModel {
+            - COLUNAS: String[]$
             - ativos: List~AtivoFinanceiro~
             + atualizar(ativos: List~AtivoFinanceiro~) void
+            + getAtivoAt(linha: int) AtivoFinanceiro
             + getRowCount() int
             + getColumnCount() int
             + getValueAt(linha: int, coluna: int) Object
-        }
-        class MiniGraficoRenderer {
-            - historico: HistoricoOscilacoes
-            + MiniGraficoRenderer(historico: HistoricoOscilacoes)
-            + getTableCellRendererComponent(...) Component
-            # paintComponent(g: Graphics) void
         }
         class InvestTrackApp {
             + main(args: String[])$ void
@@ -327,261 +286,137 @@ classDiagram
         }
     }
 
+    namespace exception {
+        class CotacaoIndisponivelException
+    }
+
+    class HttpClient {
+        <<Java HTTP>>
+    }
+    class ScheduledExecutorService {
+        <<Java concurrency>>
+    }
     class JFrame {
         <<Swing>>
     }
     class AbstractTableModel {
         <<Swing>>
     }
-    class JPanel {
+    class JTable {
         <<Swing>>
     }
-    class TableCellRenderer {
-        <<interface>>
-    }
 
-    %% implementacao (linha tracejada com triangulo vazado)
     ProvedorCotacao <|.. ProvedorApiReal
     ProvedorCotacao <|.. ProvedorSimulado
-    ObservadorMercado <|.. DetectorVolatilidade
-    ObservadorMercado <|.. AlertaPrecoAlvo
-    ObservadorMercado <|.. HistoricoOscilacoes
-    ObservadorMercado <|.. DashboardFrame
-    ReceptorAlerta <|.. DashboardFrame
-    TableCellRenderer <|.. MiniGraficoRenderer
-
-    %% heranca (linha continua com triangulo vazado)
     JFrame <|-- DashboardFrame
     AbstractTableModel <|-- CarteiraTableModel
-    JPanel <|-- MiniGraficoRenderer
-
-    %% Strategy: o provedor e um atributo trocado por setProvedor()
     MonitorMercadoService --> "1" ProvedorCotacao : provedor
-    %% Observer: os observadores sao criados fora e entram por adicionarObservador()
-    MonitorMercadoService "1" o-- "*" ObservadorMercado : observadores
     MonitorMercadoService --> "1" CarteiraRepository : repositorio
     ProvedorSimulado --> "1" CarteiraRepository : repositorio
-
-    %% associacoes (atributos recebidos no construtor)
-    DetectorVolatilidade --> "1" ReceptorAlerta : receptor
-    DetectorVolatilidade --> "1" CarteiraRepository : repositorio
-    AlertaPrecoAlvo --> "1" ReceptorAlerta : receptor
-    Alerta --> "1" NivelAlerta : nivel
-    DashboardFrame --> "1" MonitorMercadoService : monitor
-    DashboardFrame --> "1" HistoricoOscilacoes : historico
-    MiniGraficoRenderer --> "1" HistoricoOscilacoes : historico
-
-    %% composicao: o DashboardFrame faz o new do modelo da tabela
-    DashboardFrame "1" *-- "1" CarteiraTableModel : modeloTabela
-    %% agregacao: a lista de ativos vem de fora por atualizar(ativos)
+    ProvedorApiReal --> "1" HttpClient : cliente
+    ProvedorApiReal "1" *-- "*" CotacaoArmazenada : cacheAcoes
+    ProvedorApiReal "1" *-- "*" FalhaArmazenada : falhasAcoes
+    DashboardFrame --> "1" CarteiraService : service
+    DashboardFrame --> "1" CarteiraRepository : repositorio
+    DashboardFrame "1" *-- "1" CarteiraTableModel : modelo
+    DashboardFrame --> "1" JTable : tabela
     CarteiraTableModel "*" o-- "*" AtivoFinanceiro : ativos
-
-    %% relacoes momentaneas (linha tracejada)
-    DetectorVolatilidade ..> AtivoFinanceiro : avaliarCenario()
-    DetectorVolatilidade ..> Alerta : cria
-    AlertaPrecoAlvo ..> Alerta : cria
-    DashboardFrame ..> MiniGraficoRenderer : cria
-    ProvedorCotacao ..> CotacaoIndisponivelException : lança
-    InvestTrackApp ..> DashboardFrame : cria e conecta tudo
+    InvestTrackApp ..> DashboardFrame : cria e exibe
     InvestTrackApp ..> MonitorMercadoService : cria, inicia e para
+    InvestTrackApp ..> ProvedorCotacao : escolhe modo
+    ProvedorApiReal ..> CotacaoIndisponivelException : lança
+    MonitorMercadoService ..> AtivoFinanceiro : atualiza cotação
 ```
 
-## 3. Dependência entre pacotes
+## 3. Diagrama de Sequência — monitoramento de cotações
 
-As setas seguem uma só direção: `model` só depende de `interfaces` e `exception`, e nenhum pacote
-depende de `ui`. Por isso as regras da carteira e o monitor podem ser testados sem abrir janela.
-O `InvestTrackApp` (o `main` do sistema) foi omitido do desenho porque ele conhece quase todos os pacotes só para montar o sistema.
-
-```mermaid
-flowchart TD
-    ui["ui<br/>DashboardFrame, CarteiraTableModel, MiniGraficoRenderer"]
-    service["service<br/>CarteiraService, CalculadoraIRService, MonitorMercadoService"]
-    observer["observer<br/>DetectorVolatilidade, AlertaPrecoAlvo, HistoricoOscilacoes,<br/>ReceptorAlerta, Alerta, NivelAlerta"]
-    api["api<br/>ProvedorApiReal, ProvedorSimulado"]
-    factory["factory<br/>AtivoFactory"]
-    repository["repository<br/>CarteiraRepository"]
-    model["model<br/>AtivoFinanceiro, Acao, Criptomoeda, RendaFixa, TipoAtivo"]
-    interfaces["interfaces<br/>Tributavel, ObservadorMercado, ProvedorCotacao"]
-    exception["exception<br/>TickerInvalido, SaldoInsuficiente,<br/>AtivoNaoEncontrado, CotacaoIndisponivel"]
-
-    ui --> service
-    ui --> observer
-    ui --> model
-    ui --> interfaces
-
-    service --> factory
-    service --> repository
-    service --> model
-    service --> interfaces
-    service --> exception
-
-    observer --> repository
-    observer --> model
-    observer --> interfaces
-
-    api --> interfaces
-    api --> repository
-    api --> exception
-
-    factory --> model
-    factory --> exception
-
-    repository --> model
-    repository --> interfaces
-
-    model --> interfaces
-    model --> exception
-
-    interfaces --> exception
-```
-
-## 4. Diagrama de Sequência — ciclo de monitoramento (a cada 15 segundos)
-
-Setas cheias são chamadas e setas tracejadas são retornos.
+O monitor percorre os ativos negociáveis imediatamente ao iniciar e a cada 15 segundos. A janela usa seu próprio Timer para atualizar a tabela e os totais a cada 2 segundos.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant AG as agendador<br/>ScheduledExecutorService
+    participant AG as Agendador<br/>ScheduledExecutorService
     participant MON as MonitorMercadoService
     participant REP as CarteiraRepository
-    participant PROV as provedor<br/>«ProvedorCotacao»
-    participant API as API externa<br/>(Binance / brapi / AwesomeAPI)
-    participant AT as ativo<br/>«AtivoFinanceiro»
-    participant HIST as HistoricoOscilacoes
-    participant DET as DetectorVolatilidade
+    participant PROV as ProvedorCotacao
+    participant BIN as Binance
+    participant BR as brapi
+    participant AT as AtivoFinanceiro
+    participant TMR as Timer Swing
     participant DASH as DashboardFrame
-    participant EDT as Swing (EDT)
+    participant MOD as CarteiraTableModel
 
-    Note over AG,MON: roda numa thread separada, para a janela não travar
-    AG->>MON: executarCiclo()
-    MON->>REP: listarTickersMonitorados()
-    REP-->>MON: tickers da carteira (ex.: PETR4, BTCBRL)
-    Note right of MON: + INDICADORES_CAMBIO (USD-BRL, EUR-BRL)
-
-    loop para cada ticker
-        MON->>PROV: buscarCotacaoAtual(ticker)
-        alt ProvedorApiReal
-            PROV->>API: GET via HttpClient
-            API-->>PROV: JSON
-            Note right of PROV: o Gson converte o JSON
-        else ProvedorSimulado (modo offline / testes)
-            PROV->>PROV: gera preço com Random
-        end
-
-        alt cotação obtida
-            PROV-->>MON: cotacaoAtual
-            opt ticker está na carteira
+    Note over AG,MON: primeiro ciclo imediato; depois, intervalo de 15 segundos
+    loop a cada 15 segundos
+        AG->>MON: executarCiclo()
+        MON->>REP: listarTickersMonitorados()
+        REP-->>MON: tickers negociáveis (sem renda fixa)
+        loop para cada ticker
+            MON->>PROV: buscarCotacaoAtual(ticker)
+            alt modo real e ticker termina em BRL
+                PROV->>BIN: GET /api/v3/ticker/price
+                BIN-->>PROV: JSON com preço
+                PROV->>PROV: extrairPrecoBinance()
+            else modo real e ticker de ação
+                alt cotação em cache por menos de 30 min
+                    PROV->>PROV: devolver preço armazenado
+                else cache vencido
+                    PROV->>BR: GET /api/v2/stocks/quote?symbols=ticker
+                    BR-->>PROV: JSON com regularMarketPrice
+                    PROV->>PROV: extrairPrecoBrapi() e guardar por 30 min
+                end
+            else modo simulado
+                PROV->>PROV: variar cotação em até 2%
+            end
+            alt consulta concluída
+                PROV-->>MON: cotação atual
                 MON->>REP: buscar(ticker)
-                REP-->>MON: ativo
-                MON->>AT: atualizarCotacao(cotacaoAtual)
+                REP-->>MON: ativo ou null
+                opt ativo ainda existe na carteira
+                    MON->>AT: atualizarCotacao(cotação)
+                end
+            else erro de cotação
+                PROV-->>MON: CotacaoIndisponivelException
+                MON->>MON: registra aviso e segue para o próximo ticker
             end
-            MON->>MON: notificarObservadores(ticker, anterior, atual)
-
-            Note over MON,DASH: Observer: o monitor só conhece a interface ObservadorMercado
-            MON->>HIST: aoAtualizarCotacao(ticker, anterior, atual)
-            HIST->>HIST: guarda o ponto (para o mini-gráfico)
-
-            MON->>DET: aoAtualizarCotacao(ticker, anterior, atual)
-            opt variação maior que limitePct
-                DET->>REP: buscar(ticker)
-                REP-->>DET: ativo
-                DET->>AT: avaliarCenario(variacaoPct)
-                AT-->>DET: recomendação (cada tipo de ativo responde do seu jeito)
-                DET->>DASH: receberAlerta(new Alerta(...))
-            end
-
-            MON->>DASH: aoAtualizarCotacao(ticker, anterior, atual)
-            DASH->>EDT: SwingUtilities.invokeLater(...)
-            EDT->>DASH: atualiza tabela, mini-gráficos e resumo
-        else falha na API (CotacaoIndisponivelException)
-            PROV-->>MON: lança CotacaoIndisponivelException
-            Note right of MON: mantém a última cotação e segue para o próximo ticker
-        end
-    end
-```
-
-## 5. Diagrama de Sequência — compra de um ativo
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor U as Usuário
-    participant DASH as DashboardFrame
-    participant SERV as CarteiraService
-    participant REP as CarteiraRepository
-    participant FAB as AtivoFactory
-    participant AT as ativo<br/>«AtivoFinanceiro»
-
-    U->>DASH: clica em "Comprar" e preenche tipo, ticker, nome, quantidade e preço
-    DASH->>SERV: comprar(tipo, ticker, nome, qtd, preco)
-    SERV->>REP: buscar(ticker)
-
-    alt o ativo já está na carteira
-        REP-->>SERV: ativo
-        SERV->>AT: comprar(qtd, preco)
-        AT->>AT: soma a quantidade e recalcula o precoMedio
-    else ativo novo
-        REP-->>SERV: null
-        SERV->>FAB: criarAtivo(tipo, ticker, nome, qtd, preco)
-        FAB->>FAB: validarTicker(tipo, ticker)
-        alt ticker válido
-            FAB->>AT: new Acao(...) ou new Criptomoeda(...)
-            FAB-->>SERV: ativo (devolvido como AtivoFinanceiro)
-            SERV->>REP: salvar(ativo)
-        else ticker inválido
-            FAB-->>SERV: lança TickerInvalidoException
-            SERV-->>DASH: repassa TickerInvalidoException
-            DASH-->>U: JOptionPane com a mensagem de erro
         end
     end
 
-    opt compra feita sem erro
-        DASH->>DASH: modeloTabela.atualizar(...) e atualizarResumo()
-        DASH-->>U: tabela e patrimônio atualizados
-        Note over REP: no próximo ciclo, listarTickersMonitorados() já inclui o ticker novo
+    Note over TMR,DASH: a atualização visual ocorre separada do monitor
+    loop a cada 2 segundos
+        TMR->>DASH: atualizarCarteira()
+        DASH->>REP: listarTodos()
+        REP-->>DASH: ativos atuais
+        DASH->>MOD: atualizar(ativos)
+        MOD-->>DASH: linhas da tabela
+        DASH->>DASH: recalcular patrimônio e lucro/prejuízo
     end
 ```
 
-## Onde cada padrão aparece
+## Padrões presentes no código atual
 
-| Padrão | Classes | Para quê |
+| Padrão | Classes | Aplicação |
 |---|---|---|
-| Singleton | `CarteiraRepository` | Uma única carteira, compartilhada pela tela e pela thread do monitor |
-| Factory Method | `AtivoFactory` | Cria e valida os ativos num lugar só; um tipo novo (ex.: FII) não mexe em quem usa a fábrica |
-| Observer | `MonitorMercadoService` + `ObservadorMercado` | A cada ciclo, o monitor avisa a tela, o histórico e os detectores sem conhecer nenhum deles |
-| Strategy | `ProvedorCotacao` (`ProvedorApiReal` / `ProvedorSimulado`) | O botão da tela troca a fonte das cotações com o programa rodando (plano B se a internet cair) |
+| Singleton | `CarteiraRepository` | Mantém uma instância da carteira acessível pela interface e pelo monitor. |
+| Factory Method | `AtivoFactory` | Cria ações, criptomoedas e renda fixa com validação centralizada. |
+| Strategy | `ProvedorCotacao`, `ProvedorApiReal`, `ProvedorSimulado` | Permite selecionar a fonte no início: real por padrão ou simulada com `--simulado`. |
 
-## Decisões tomadas nos diagramas
+## Decisões da implementação
 
-Pontos que não estavam no documento de contexto e foram definidos aqui:
+- O monitor executa o primeiro ciclo ao iniciar e depois consulta os ativos negociáveis a cada 15 segundos, em uma thread separada da interface.
+- `ProvedorApiReal` consulta a Binance para pares de criptomoedas em BRL e a brapi para ações. A brapi é usada para PETR4, VALE3, ITUB4 e MGLU3; no plano gratuito, esses dados podem ter cerca de 30 minutos de atraso. As cotações de ações ficam em cache pelo mesmo período.
+- `ProvedorSimulado` parte da cotação atual da carteira e aplica uma variação aleatória de até 2% por ciclo.
+- O monitor busca o ativo novamente antes de atualizá-lo, pois ele pode ter sido vendido durante a consulta. Uma falha por ticker é tratada sem cancelar os ciclos seguintes.
+- A tela atualiza a tabela, o patrimônio e o lucro ou prejuízo a cada 2 segundos. Aplicação e resgate de renda fixa passam pelo `CarteiraService`; renda fixa não recebe cotações de mercado do monitor.
+- `InvestTrackApp` escolhe o modo simulado pelo argumento `--simulado`; sem esse argumento, usa os provedores reais. Ao fechar a janela, encerra o monitor.
 
-- **`ObservadorMercado.aoAtualizarCotacao(ticker: String, cotacaoAnterior: double, cotacaoAtual: double)`**:
-  recebe o ticker (e não o ativo) porque o dólar e o euro também são monitorados e não estão na carteira.
-- **`ReceptorAlerta`, `Alerta` e `NivelAlerta` ficam no pacote `observer`**. Os detectores mandam o
-  `Alerta` pela interface `ReceptorAlerta`, então não dependem do Swing. Ficaram em `observer` (e não em
-  `interfaces`/`model`) para não criar um ciclo entre os pacotes `model` e `interfaces`.
-- **`CarteiraService`** (pacote `service`) recebe as operações da tela: comprar, vender, investir e
-  resgatar. A tela não mexe direto no repositório.
-- **`CarteiraRepository.buscar(ticker)` devolve `null`** quando o ticker não existe. Quem lança
-  `AtivoNaoEncontradoException` é o `CarteiraService` (por exemplo, ao vender algo que não tem).
-- **Exceções personalizadas** herdam de `Exception` (verificadas): a tela é obrigada a tratar e mostrar
-  a mensagem num `JOptionPane`.
-- **`RendaFixa`** usa `investir` e `resgatar`; a alíquota de IR segue a tabela regressiva
-  (22,5% até 180 dias, 20% até 360, 17,5% até 720 e 15% acima disso).
-- **Métodos que calculam** (e não só devolvem um atributo) começam com `calcular` ou `listar`
-  (`calcularValorAtual`, `calcularPatrimonioTotal`, `listarHistorico`), para não serem confundidos com getters.
-- **`MonitorMercadoService.executarCiclo()` é público** para os testes chamarem um ciclo na hora,
-  com o `ProvedorSimulado`, sem esperar 15 segundos nem depender da internet.
-
-## Organização do código (mesmo padrão do `java-media-player` da Aula 12)
+## Organização do código
 
 ```
 src/br/ufrn/imd/investtrack/
-  model/  interfaces/  factory/  repository/  service/  api/  observer/  ui/  exception/
+  model/  interfaces/  factory/  repository/  service/  api/  ui/  exception/
   ui/InvestTrackApp.java   ponto de entrada (main)
 test/br/ufrn/imd/investtrack/   testes unitários (mesmos pacotes do src)
-lib/                       junit-platform-console-standalone.jar (e o gson.jar quando entrar a brapi)
-bin/                       .class gerados (no .gitignore)
-doc/                       JavaDoc gerado (no .gitignore)
+lib/                       junit-platform-console-standalone.jar
+out/                       classes compiladas (no .gitignore)
 ```
