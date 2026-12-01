@@ -8,7 +8,7 @@ bin/
 build/
 target/
 
-# Permite versionar apenas os .jar da pasta lib/ (Gson e JUnit)
+# Permite versionar os JARs usados pelo projeto (JUnit e futuras dependencias)
 !lib/*.jar
 
 # Logs de erro da JVM
