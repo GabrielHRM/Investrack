@@ -61,8 +61,10 @@ public final class InvestTrackApp {
 			}
 			configurarTema();
 			CarteiraRepository repositorio = CarteiraRepository.getInstancia();
-			MonitorMercadoService monitor = new MonitorMercadoService(escolherProvedor(args, repositorio), repositorio);
-			DashboardFrame janela = new DashboardFrame(new CarteiraService(repositorio), repositorio);
+			boolean modoSimulado = args.length > 0 && "--simulado".equals(args[0]);
+			// O modo simulado também habilita a projeção didática de renda fixa na interface.
+			MonitorMercadoService monitor = new MonitorMercadoService(escolherProvedor(modoSimulado, repositorio), repositorio);
+			DashboardFrame janela = new DashboardFrame(new CarteiraService(repositorio), repositorio, modoSimulado);
 			// O monitor começa junto com a janela e para quando ela é fechada.
 			janela.addWindowListener(new WindowAdapter() {
 				@Override
@@ -75,9 +77,9 @@ public final class InvestTrackApp {
 		});
 	}
 
-	// Por padrão usa a internet; com o argumento --simulado usa preços simulados (sem internet).
-	private static ProvedorCotacao escolherProvedor(String[] args, CarteiraRepository repositorio) {
-		if (args.length > 0 && args[0].equals("--simulado")) {
+	// Por padrão usa a internet; --simulado usa preços simulados sem internet.
+	private static ProvedorCotacao escolherProvedor(boolean modoSimulado, CarteiraRepository repositorio) {
+		if (modoSimulado) {
 			return new ProvedorSimulado(repositorio, System.currentTimeMillis());
 		}
 		return new ProvedorApiReal();

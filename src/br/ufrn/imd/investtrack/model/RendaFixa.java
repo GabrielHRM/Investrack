@@ -51,9 +51,15 @@ public class RendaFixa extends AtivoFinanceiro implements Tributavel{
     // Estima o valor do rendimento em reais para o prazo informado, usando a taxa anual da aplicacao
     @Override
     public synchronized double calcularRendimentoProjetado(int meses) {
+		return simularRendimentoProjetado(meses, taxaAnual);
+	}
+
+	// Calcula um cenário com outra taxa sem gravar a taxa simulada nem alterar a aplicação.
+	public synchronized double simularRendimentoProjetado(int meses, double taxaAnualSimulada) {
         validarMeses(meses);
+        double taxa = validarNaoNegativo(taxaAnualSimulada, "taxa anual simulada");
         double valorAtual = calcularValorAtual();
-        double valorProjetado = valorAtual * Math.pow(1.0 + taxaAnual, meses / 12.0);
+        double valorProjetado = valorAtual * Math.pow(1.0 + taxa, meses / 12.0);
         return valorProjetado - valorAtual;
     }
 
