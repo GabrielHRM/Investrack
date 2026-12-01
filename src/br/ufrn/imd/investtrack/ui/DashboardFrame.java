@@ -41,18 +41,26 @@ public final class DashboardFrame extends JFrame {
 
 	private final CarteiraService service;
 	private final CarteiraRepository repositorio;
+	private final boolean modoSimulado;
 	private final CarteiraTableModel modelo = new CarteiraTableModel();
 	private final JTable tabela = new JTable(modelo);
 	private final JButton vender = new JButton("Vender");
+	private final JButton simularRendimento = new JButton("Simular rendimento");
 	private final JLabel patrimonio = new JLabel();
 	private final JLabel lucro = new JLabel();
 	private final JLabel status = new JLabel();
 
-	// Configura a janela, monta a tela, carrega a carteira e agenda a atualização visual.
+	// Mantém o construtor antigo no modo normal, sem ativar o simulador.
 	public DashboardFrame(CarteiraService service, CarteiraRepository repositorio) {
+		this(service, repositorio, false);
+	}
+
+	// Recebe o modo da aplicação para mostrar a simulação apenas em --simulado.
+	public DashboardFrame(CarteiraService service, CarteiraRepository repositorio, boolean modoSimulado) {
 		super("InvestTrack");
 		this.service = service;
 		this.repositorio = repositorio;
+		this.modoSimulado = modoSimulado;
 		setDefaultCloseOperation(EXIT_ON_CLOSE);
 		setSize(1120, 700);
 		setMinimumSize(new Dimension(950, 590));
@@ -105,10 +113,18 @@ public final class DashboardFrame extends JFrame {
 		JButton aplicarRendaFixa = new JButton("Investir em renda fixa");
 		configurarBotao(aplicarRendaFixa);
 		aplicarRendaFixa.addActionListener(e -> investirRendaFixa());
+		// O botão de projeção só aparece quando a aplicação foi iniciada com --simulado.
+		if (modoSimulado) {
+			configurarBotao(simularRendimento);
+			simularRendimento.setEnabled(false);
+			simularRendimento.setToolTipText("Selecione uma renda fixa para projetar sem esperar o prazo real.");
+			simularRendimento.addActionListener(e -> simularRendimentoRendaFixa());
+		}
 		JPanel acoes = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
 		acoes.setOpaque(false);
 		acoes.add(comprar);
 		acoes.add(aplicarRendaFixa);
+		if (modoSimulado) acoes.add(simularRendimento);
 		barra.add(acoes, BorderLayout.EAST);
 		conteudo.add(barra, BorderLayout.NORTH);
 		JScrollPane rolagem = new JScrollPane(tabela);
@@ -173,7 +189,10 @@ public final class DashboardFrame extends JFrame {
 		}
 		tabela.getColumnModel().getColumn(7).setCellRenderer(new LucroRenderer());
 		tabela.getSelectionModel().addListSelectionListener(e -> {
-			if (!e.getValueIsAdjusting()) atualizarBotaoVender();
+			if (!e.getValueIsAdjusting()) {
+				atualizarBotaoVender();
+				atualizarBotaoSimularRendaFixa();
+			}
 		});
 	}
 
@@ -406,6 +425,61 @@ public final class DashboardFrame extends JFrame {
 		}
 	}
 
+	// Projeta o rendimento imediatamente com o prazo informado, sem esperar o calendário real.
+	// Esta simulação é didática e não altera o saldo da aplicação na carteira.
+	private void simularRendimentoRendaFixa() {
+		if (!modoSimulado) return;
+		int linha = tabela.getSelectedRow();
+		if (linha < 0) return;
+
+		AtivoFinanceiro ativo = modelo.getAtivoAt(tabela.convertRowIndexToModel(linha));
+		if (!(ativo instanceof RendaFixa rendaFixa)) {
+			mostrarMensagem("Selecione uma aplicação de renda fixa.", "Simular rendimento", JOptionPane.INFORMATION_MESSAGE);
+			return;
+		}
+
+		JTextField meses = new JTextField("12", 10);
+		JTextField taxaSimulada = new JTextField(
+				NumberFormat.getNumberInstance(PT_BR).format(rendaFixa.getTaxaAnual() * 100.0), 10);
+		JPanel formulario = new JPanel(new GridLayout(0, 2, 8, 8));
+		formulario.setOpaque(false);
+		formulario.add(new JLabel("Prazo simulado (meses):"));
+		formulario.add(meses);
+		formulario.add(new JLabel("Taxa anual hipotética (%):"));
+		formulario.add(taxaSimulada);
+		formulario.add(new JLabel(""));
+		JLabel observacao = new JLabel("A taxa cadastrada será mantida.");
+		observacao.setForeground(CINZA);
+		formulario.add(observacao);
+		if (confirmarOperacao(formulario, "Simular rendimento") != JOptionPane.OK_OPTION) return;
+
+		try {
+			int prazoMeses = Integer.parseInt(meses.getText().trim());
+			if (prazoMeses < 0) {
+				throw new IllegalArgumentException("Informe um prazo de zero ou mais meses.");
+			}
+			double taxaAnual = lerTaxaAnual(taxaSimulada.getText());
+
+			double valorAtual = rendaFixa.calcularValorAtual();
+			double rendimentoProjetado = rendaFixa.simularRendimentoProjetado(prazoMeses, taxaAnual);
+			double valorProjetado = valorAtual + rendimentoProjetado;
+			String taxa = String.format(PT_BR, "%.2f%%", taxaAnual * 100.0);
+			String mensagem = String.format(PT_BR,
+					"Aplicação: %s%nTaxa simulada: %s%nPrazo simulado: %d meses%n"
+							+ "Valor atual: %s%nRendimento bruto projetado: %s%nValor projetado: %s%n%n"
+							+ "Projeção didática imediata, sem desconto de IR ou simulação do vencimento. "
+							+ "A carteira e a taxa cadastrada não foram alteradas.",
+					rendaFixa.getNome(), taxa, prazoMeses,
+					NumberFormat.getCurrencyInstance(PT_BR).format(valorAtual),
+					NumberFormat.getCurrencyInstance(PT_BR).format(rendimentoProjetado),
+					NumberFormat.getCurrencyInstance(PT_BR).format(valorProjetado));
+			mostrarMensagem(mensagem, "Simulação de renda fixa", JOptionPane.INFORMATION_MESSAGE);
+		} catch (IllegalArgumentException erro) {
+			mostrarMensagem("Confira o prazo (número inteiro de meses igual ou maior que zero) e a taxa anual.",
+					"Dados inválidos", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
 	// Lê a quantidade do item selecionado e registra a venda pelo serviço da carteira.
 	private void venderSelecionado() {
 		int linha = tabela.getSelectedRow();
@@ -466,6 +540,7 @@ public final class DashboardFrame extends JFrame {
 		status.setText(ativos.isEmpty() ? "Carteira vazia. Use Comprar ativo para começar."
 				: ativos.size() + (ativos.size() == 1 ? " investimento" : " investimentos"));
 		atualizarBotaoVender();
+		atualizarBotaoSimularRendaFixa();
 	}
 
 	// Retorna o ticker selecionado na tabela ou null se não houver seleção.
@@ -486,6 +561,21 @@ public final class DashboardFrame extends JFrame {
 		boolean rendaFixa = ativo instanceof RendaFixa;
 		vender.setText(rendaFixa ? "Resgatar" : "Vender");
 		vender.setEnabled(true);
+	}
+
+	// Habilita a projeção somente com uma renda fixa selecionada no modo --simulado.
+	private void atualizarBotaoSimularRendaFixa() {
+		if (!modoSimulado) {
+			simularRendimento.setEnabled(false);
+			return;
+		}
+		int linha = tabela.getSelectedRow();
+		if (linha < 0) {
+			simularRendimento.setEnabled(false);
+			return;
+		}
+		AtivoFinanceiro ativo = modelo.getAtivoAt(tabela.convertRowIndexToModel(linha));
+		simularRendimento.setEnabled(ativo instanceof RendaFixa);
 	}
 
 	// Aceita ponto ou vírgula decimal e rejeita números inválidos ou não positivos.

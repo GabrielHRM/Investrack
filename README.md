@@ -42,6 +42,7 @@ As cotações de PETR4, VALE3, ITUB4 e MGLU3 podem ser consultadas na brapi sem 
 
 - **Comprar ativo:** escolha uma ação ou criptomoeda, informe quantidade e preço de compra.
 - **Investir em renda fixa:** informe nome da aplicação, valor, taxa anual em percentual e vencimento no formato `DD/MM/AAAA`.
+- **Simular cenários de renda fixa:** no modo `--simulado`, selecione uma aplicação e escolha **Simular rendimento**. Informe prazo em meses e uma taxa anual hipotética; o cálculo aparece na hora e não altera a carteira nem a taxa cadastrada.
 - **Vender ou resgatar:** selecione uma linha da carteira. Para renda fixa, o botão muda para **Resgatar**; informe o valor em reais. Um resgate antes do vencimento informa a estimativa de alíquota de IR do modelo.
 - O patrimônio e o lucro ou prejuízo exibidos são recalculados pela carteira; a tabela atualiza a visualização a cada 2 segundos.
 
