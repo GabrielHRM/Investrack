@@ -4,7 +4,7 @@ Aplicação Java Swing para registrar uma carteira de ações, criptomoedas e in
 
 ## Requisitos
 
-- JDK 21 ou superior
+- JDK 21
 - Windows PowerShell para os comandos abaixo
 - Conexão com a internet para o modo de cotações reais
 
