@@ -56,7 +56,7 @@ public final class DashboardFrame extends JFrame {
 		this(service, repositorio, false);
 	}
 
-	// Recebe o modo da aplicação para mostrar a simulação apenas em --simulado.
+		// Recebe o modo da aplicação para separar ações didáticas da avaliação pela cotação disponível.
 	public DashboardFrame(CarteiraService service, CarteiraRepository repositorio, boolean modoSimulado) {
 		super("InvestTrack");
 		this.service = service;
@@ -114,26 +114,27 @@ public final class DashboardFrame extends JFrame {
 		JButton aplicarRendaFixa = new JButton("Investir em renda fixa");
 		configurarBotao(aplicarRendaFixa);
 		aplicarRendaFixa.addActionListener(e -> investirRendaFixa());
-		// O botão de projeção só aparece quando a aplicação foi iniciada com --simulado.
+		// A projeção de renda fixa só aparece quando a aplicação foi iniciada com --simulado.
 		if (modoSimulado) {
 			configurarBotao(simularRendimento);
 			simularRendimento.setEnabled(false);
 			simularRendimento.setToolTipText("Selecione uma renda fixa para projetar sem esperar o prazo real.");
 			simularRendimento.addActionListener(e -> simularRendimentoRendaFixa());
-			// Mantém a avaliação didática de cenários fora do modo de cotações reais.
-			configurarBotao(avaliarCenario);
-			avaliarCenario.setEnabled(false);
-			avaliarCenario.setToolTipText("Informe uma alta ou queda para ver a mensagem do tipo de ativo selecionado.");
-			avaliarCenario.addActionListener(e -> avaliarCenarioSelecionado());
 		}
+		configurarBotao(avaliarCenario);
+		avaliarCenario.setEnabled(false);
+		avaliarCenario.setToolTipText(modoSimulado
+				? "Informe uma alta ou queda para ver a mensagem do tipo de ativo selecionado."
+				: "Compara a cotação disponível com o preço médio de compra do ativo selecionado.");
+		avaliarCenario.addActionListener(e -> avaliarCenarioSelecionado());
 		JPanel acoes = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
 		acoes.setOpaque(false);
 		acoes.add(comprar);
 		acoes.add(aplicarRendaFixa);
 		if (modoSimulado) {
 			acoes.add(simularRendimento);
-			acoes.add(avaliarCenario);
 		}
+		acoes.add(avaliarCenario);
 		barra.add(acoes, BorderLayout.EAST);
 		conteudo.add(barra, BorderLayout.NORTH);
 		JScrollPane rolagem = new JScrollPane(tabela);
@@ -448,29 +449,63 @@ public final class DashboardFrame extends JFrame {
 		}
 	}
 
-	// Mostra a resposta do tipo selecionado para uma variação, sem alterar cotação ou posição.
+	// No modo simulado, avalia a variação digitada; no modo real, usa a cotação disponível e o preço médio.
 	private void avaliarCenarioSelecionado() {
-		if (!modoSimulado) return;
 		int linha = tabela.getSelectedRow();
 		if (linha < 0) return;
 
 		AtivoFinanceiro ativo = modelo.getAtivoAt(tabela.convertRowIndexToModel(linha));
-		String textoVariacao = solicitarEntrada(
-				"Variação percentual do cenário (ex.: 6 ou -6):", "Avaliar cenário");
-		if (textoVariacao == null) return;
+		double variacao;
+		double precoMedioCompra = 0.0;
+		double cotacaoUsada = 0.0;
 
-		try {
-			double variacao = lerVariacaoPct(textoVariacao);
-			String resposta = ativo.avaliarCenario(variacao);
-			String mensagem = String.format(PT_BR,
+		if (modoSimulado) {
+			String textoVariacao = solicitarEntrada(
+					"Variação percentual do cenário (ex.: 6 ou -6):", "Avaliar cenário");
+			if (textoVariacao == null) return;
+			try {
+				variacao = lerVariacaoPct(textoVariacao);
+			} catch (IllegalArgumentException erro) {
+				mostrarMensagem("Informe uma variação percentual válida, como 6 ou -6.",
+						"Variação inválida", JOptionPane.ERROR_MESSAGE);
+				return;
+			}
+		} else {
+			// Renda fixa não recebe cotação do monitor de mercado; só ações e criptomoedas usam esta avaliação.
+			if (ativo instanceof RendaFixa) return;
+			precoMedioCompra = ativo.getPrecoMedio();
+			cotacaoUsada = ativo.getCotacaoAtual();
+			if (!Double.isFinite(precoMedioCompra) || precoMedioCompra <= 0.0
+					|| !Double.isFinite(cotacaoUsada) || cotacaoUsada <= 0.0) {
+				mostrarMensagem("Ainda não há preço médio e cotação válidos para avaliar este ativo.",
+						"Cotação indisponível", JOptionPane.INFORMATION_MESSAGE);
+				return;
+			}
+			variacao = ((cotacaoUsada - precoMedioCompra) / precoMedioCompra) * 100.0;
+			if (!Double.isFinite(variacao)) {
+				mostrarMensagem("Não foi possível calcular a variação com os valores atuais.",
+						"Cotação indisponível", JOptionPane.INFORMATION_MESSAGE);
+				return;
+			}
+		}
+
+		String resposta = ativo.avaliarCenario(variacao);
+		String mensagem;
+		if (modoSimulado) {
+			mensagem = String.format(PT_BR,
 					"Ativo: %s (%s)%nVariação informada: %+.2f%%%n%n%s%n%n"
 							+ "Avaliação didática. A cotação e a carteira não foram alteradas.",
 					ativo.getNome(), ativo.getTicker(), variacao, resposta);
-			mostrarMensagem(mensagem, "Resultado do cenário", JOptionPane.INFORMATION_MESSAGE);
-		} catch (IllegalArgumentException erro) {
-			mostrarMensagem("Informe uma variação percentual válida, como 6 ou -6.",
-					"Variação inválida", JOptionPane.ERROR_MESSAGE);
+		} else {
+			mensagem = String.format(PT_BR,
+					"Ativo: %s (%s)%nPreço médio de compra: %s%nCotação disponível no app: %s%n"
+							+ "Variação desde o preço médio: %+.2f%%%n%n%s%n%n",
+					ativo.getNome(), ativo.getTicker(),
+					NumberFormat.getCurrencyInstance(PT_BR).format(precoMedioCompra),
+					NumberFormat.getCurrencyInstance(PT_BR).format(cotacaoUsada),
+					variacao, resposta);
 		}
+		mostrarMensagem(mensagem, "Resultado do cenário", JOptionPane.INFORMATION_MESSAGE);
 	}
 
 	// Lê a quantidade do item selecionado e registra a venda pelo serviço da carteira.
@@ -572,9 +607,15 @@ public final class DashboardFrame extends JFrame {
 		simularRendimento.setEnabled(ativo instanceof RendaFixa);
 	}
 
-	// Habilita a avaliação quando há um ativo selecionado, somente no modo --simulado.
+	// No modo real, habilita a avaliação só para ativos acompanhados pelo monitor de cotações.
 	private void atualizarBotaoAvaliarCenario() {
-		avaliarCenario.setEnabled(modoSimulado && tabela.getSelectedRow() >= 0);
+		int linha = tabela.getSelectedRow();
+		if (linha < 0) {
+			avaliarCenario.setEnabled(false);
+			return;
+		}
+		AtivoFinanceiro ativo = modelo.getAtivoAt(tabela.convertRowIndexToModel(linha));
+		avaliarCenario.setEnabled(modoSimulado || !(ativo instanceof RendaFixa));
 	}
 
 	// Aceita ponto ou vírgula decimal e rejeita números inválidos ou não positivos.
