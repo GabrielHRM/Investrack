@@ -46,6 +46,7 @@ public final class DashboardFrame extends JFrame {
 	private final JTable tabela = new JTable(modelo);
 	private final JButton vender = new JButton("Vender");
 	private final JButton simularRendimento = new JButton("Simular rendimento");
+	private final JButton avaliarCenario = new JButton("Avaliar cenário");
 	private final JLabel patrimonio = new JLabel();
 	private final JLabel lucro = new JLabel();
 	private final JLabel status = new JLabel();
@@ -119,12 +120,20 @@ public final class DashboardFrame extends JFrame {
 			simularRendimento.setEnabled(false);
 			simularRendimento.setToolTipText("Selecione uma renda fixa para projetar sem esperar o prazo real.");
 			simularRendimento.addActionListener(e -> simularRendimentoRendaFixa());
+			// Mantém a avaliação didática de cenários fora do modo de cotações reais.
+			configurarBotao(avaliarCenario);
+			avaliarCenario.setEnabled(false);
+			avaliarCenario.setToolTipText("Informe uma alta ou queda para ver a mensagem do tipo de ativo selecionado.");
+			avaliarCenario.addActionListener(e -> avaliarCenarioSelecionado());
 		}
 		JPanel acoes = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
 		acoes.setOpaque(false);
 		acoes.add(comprar);
 		acoes.add(aplicarRendaFixa);
-		if (modoSimulado) acoes.add(simularRendimento);
+		if (modoSimulado) {
+			acoes.add(simularRendimento);
+			acoes.add(avaliarCenario);
+		}
 		barra.add(acoes, BorderLayout.EAST);
 		conteudo.add(barra, BorderLayout.NORTH);
 		JScrollPane rolagem = new JScrollPane(tabela);
@@ -192,6 +201,7 @@ public final class DashboardFrame extends JFrame {
 			if (!e.getValueIsAdjusting()) {
 				atualizarBotaoVender();
 				atualizarBotaoSimularRendaFixa();
+				atualizarBotaoAvaliarCenario();
 			}
 		});
 	}
@@ -438,6 +448,31 @@ public final class DashboardFrame extends JFrame {
 		}
 	}
 
+	// Mostra a resposta do tipo selecionado para uma variação, sem alterar cotação ou posição.
+	private void avaliarCenarioSelecionado() {
+		if (!modoSimulado) return;
+		int linha = tabela.getSelectedRow();
+		if (linha < 0) return;
+
+		AtivoFinanceiro ativo = modelo.getAtivoAt(tabela.convertRowIndexToModel(linha));
+		String textoVariacao = solicitarEntrada(
+				"Variação percentual do cenário (ex.: 6 ou -6):", "Avaliar cenário");
+		if (textoVariacao == null) return;
+
+		try {
+			double variacao = lerVariacaoPct(textoVariacao);
+			String resposta = ativo.avaliarCenario(variacao);
+			String mensagem = String.format(PT_BR,
+					"Ativo: %s (%s)%nVariação informada: %+.2f%%%n%n%s%n%n"
+							+ "Avaliação didática. A cotação e a carteira não foram alteradas.",
+					ativo.getNome(), ativo.getTicker(), variacao, resposta);
+			mostrarMensagem(mensagem, "Resultado do cenário", JOptionPane.INFORMATION_MESSAGE);
+		} catch (IllegalArgumentException erro) {
+			mostrarMensagem("Informe uma variação percentual válida, como 6 ou -6.",
+					"Variação inválida", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
 	// Lê a quantidade do item selecionado e registra a venda pelo serviço da carteira.
 	private void venderSelecionado() {
 		int linha = tabela.getSelectedRow();
@@ -499,6 +534,7 @@ public final class DashboardFrame extends JFrame {
 				: ativos.size() + (ativos.size() == 1 ? " investimento" : " investimentos"));
 		atualizarBotaoVender();
 		atualizarBotaoSimularRendaFixa();
+		atualizarBotaoAvaliarCenario();
 	}
 
 	// Retorna o ticker selecionado na tabela ou null se não houver seleção.
@@ -536,6 +572,11 @@ public final class DashboardFrame extends JFrame {
 		simularRendimento.setEnabled(ativo instanceof RendaFixa);
 	}
 
+	// Habilita a avaliação quando há um ativo selecionado, somente no modo --simulado.
+	private void atualizarBotaoAvaliarCenario() {
+		avaliarCenario.setEnabled(modoSimulado && tabela.getSelectedRow() >= 0);
+	}
+
 	// Aceita ponto ou vírgula decimal e rejeita números inválidos ou não positivos.
 	private static double lerNumero(String texto, String campo) {
 		String valor = texto == null ? "" : texto.trim().replace(" ", "");
@@ -546,6 +587,19 @@ public final class DashboardFrame extends JFrame {
 			return numero;
 		} catch (NumberFormatException erro) {
 			throw new IllegalArgumentException("Informe " + campo + " como número maior que zero.");
+		}
+	}
+
+	// Aceita variações positivas, negativas ou zero e rejeita texto e valores infinitos.
+	private static double lerVariacaoPct(String texto) {
+		String valor = texto == null ? "" : texto.trim().replace(" ", "");
+		if (valor.contains(",")) valor = valor.replace(".", "").replace(',', '.');
+		try {
+			double variacao = Double.parseDouble(valor);
+			if (!Double.isFinite(variacao)) throw new NumberFormatException();
+			return variacao;
+		} catch (NumberFormatException erro) {
+			throw new IllegalArgumentException("A variação deve ser um número finito.");
 		}
 	}
 
