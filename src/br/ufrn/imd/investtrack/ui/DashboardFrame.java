@@ -284,52 +284,24 @@ public final class DashboardFrame extends JFrame {
 			}
 		});
 	}
-// Exibe seletores de ações e criptomoedas e registra a compra pelo serviço da carteira.
+// Deixa o usuário digitar nome e ticker para poder exercitar as validações e exceções.
 	private void comprarAtivo() {
 		JComboBox<String> tipo = new JComboBox<>(new String[]{"Ação", "Criptomoeda"});
 		configurarComboBox(tipo);
 		tipo.setSelectedIndex(1);
-
-		JComboBox<MoedaDisponivel> moeda = new JComboBox<>(new MoedaDisponivel[]{
-				new MoedaDisponivel("Bitcoin", "BTCBRL"),
-				new MoedaDisponivel("Ethereum", "ETHBRL"),
-				new MoedaDisponivel("Tether", "USDTBRL"),
-				new MoedaDisponivel("USD Coin", "USDCBRL")
-		});
-		configurarComboBox(moeda);
-
-		JComboBox<AcaoDisponivel> acao = new JComboBox<>(new AcaoDisponivel[]{
-			new AcaoDisponivel("Petrobras", "PETR4"),
-			new AcaoDisponivel("Vale", "VALE3"),
-			new AcaoDisponivel("Itaú Unibanco", "ITUB4"),
-			new AcaoDisponivel("Magazine Luiza", "MGLU3")
-		});
-		configurarComboBox(acao);
+		JTextField nome = new JTextField(16);
+		JTextField ticker = new JTextField(16);
 		JTextField quantidade = new JTextField(16);
 		JTextField preco = new JTextField(16);
-
-		JPanel campoAcao = new JPanel(new BorderLayout());
-		campoAcao.setOpaque(false);
-		campoAcao.add(acao, BorderLayout.CENTER);
-
-		JPanel campoMoeda = new JPanel(new BorderLayout());
-		campoMoeda.setOpaque(false);
-		campoMoeda.add(moeda, BorderLayout.CENTER);
-
-		CardLayout cartoes = new CardLayout();
-		JPanel seletorAtivo = new JPanel(cartoes);
-		seletorAtivo.setOpaque(false);
-		seletorAtivo.add(campoAcao, "acao");
-		seletorAtivo.add(campoMoeda, "cripto");
-		cartoes.show(seletorAtivo, "cripto");
-		tipo.addActionListener(evento ->
-				cartoes.show(seletorAtivo, tipo.getSelectedIndex() == 0 ? "acao" : "cripto"));
+		ticker.setToolTipText("Ação: PETR4. Criptomoeda: BTCBRL.");
 
 		JPanel formulario = new JPanel(new GridLayout(0, 2, 8, 8));
 		formulario.add(new JLabel("Tipo:"));
 		formulario.add(tipo);
-		formulario.add(new JLabel("Ativo:"));
-		formulario.add(seletorAtivo);
+		formulario.add(new JLabel("Nome do ativo:"));
+		formulario.add(nome);
+		formulario.add(new JLabel("Ticker:"));
+		formulario.add(ticker);
 		formulario.add(new JLabel("Quantidade:"));
 		formulario.add(quantidade);
 		formulario.add(new JLabel("Preço de compra por unidade (R$):"));
@@ -341,27 +313,13 @@ public final class DashboardFrame extends JFrame {
 			}
 			try {
 				TipoAtivo tipoAtivo;
-				String ticker;
-				String nome;
 				if (tipo.getSelectedIndex() == 0) {
-					AcaoDisponivel selecionada = (AcaoDisponivel) acao.getSelectedItem();
-					if (selecionada == null) {
-						throw new IllegalArgumentException("Selecione uma ação.");
-					}
 					tipoAtivo = TipoAtivo.ACAO;
-					ticker = selecionada.ticker;
-					nome = selecionada.nome;
 				} else {
-					MoedaDisponivel selecionada = (MoedaDisponivel) moeda.getSelectedItem();
-					if (selecionada == null) {
-						throw new IllegalArgumentException("Selecione uma criptomoeda.");
-					}
 					tipoAtivo = TipoAtivo.CRIPTOMOEDA;
-					ticker = selecionada.ticker;
-					nome = selecionada.nome;
 				}
 
-				service.comprar(tipoAtivo, ticker, nome,
+				service.comprar(tipoAtivo, ticker.getText(), nome.getText().trim(),
 						lerNumero(quantidade.getText(), "quantidade"),
 						lerNumero(preco.getText(), "preço"));
 				atualizarCarteira();
@@ -605,36 +563,6 @@ public final class DashboardFrame extends JFrame {
 		}
 	}
 
-
-	/** Nome e ticker de uma ação no seletor de compra. */
-	private static final class AcaoDisponivel {
-		private final String nome;
-		private final String ticker;
-
-		private AcaoDisponivel(String nome, String ticker) {
-			this.nome = nome;
-			this.ticker = ticker;
-		}
-
-		@Override
-		public String toString() {
-			return nome + " (" + ticker + ")";
-		}
-	}
-	private static final class MoedaDisponivel {
-		private final String nome;
-		private final String ticker;
-
-		private MoedaDisponivel(String nome, String ticker) {
-			this.nome = nome;
-			this.ticker = ticker;
-		}
-
-		@Override
-		public String toString() {
-			return nome + " (" + ticker + ")";
-		}
-	}
 
 	// Renderiza cada titulo em branco sobre o mesmo cinza dos botoes.
 	private static final class CabecalhoRenderer extends DefaultTableCellRenderer {
