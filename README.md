@@ -63,3 +63,9 @@ java -jar .\lib\junit-platform-console-standalone.jar execute --class-path .\out
 - O modo simulado usa variações aleatórias para demonstração e não representa preços reais.
 - A cotação de ações da brapi no plano gratuito é atrasada e não deve ser interpretada como cotação em tempo real.
 - A renda fixa permite registrar aplicação e resgate; o modelo também oferece uma projeção de rendimento, que é diferente de uma cotação de mercado ao vivo.
+
+## Padrões de projeto e justificativas
+
+- **Factory (AtivoFactory):** centraliza a criação de ações, criptomoedas e renda fixa, junto à validação dos dados de cada tipo. Assim, o CarteiraService pode coordenar as operações sem espalhar a lógica de criação dos ativos.
+- **Singleton (CarteiraRepository):** mantém uma única instância do repositório em memória durante a execução. A interface e o monitoramento usam a mesma carteira, evitando cópias divergentes dos ativos.
+- **Strategy (ProvedorCotacao):** define um contrato comum para buscar cotações. ProvedorApiReal e ProvedorSimulado implementam esse contrato, permitindo ao MonitorMercadoService usar a fonte real ou simulada sem depender dos detalhes de cada provedor. O modo é escolhido na inicialização; --simulado ativa o provedor de demonstração.
