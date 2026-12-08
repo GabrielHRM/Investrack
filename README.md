@@ -66,6 +66,6 @@ java -jar .\lib\junit-platform-console-standalone.jar execute --class-path .\out
 
 ## Padrões de projeto e justificativas
 
-- **Factory (AtivoFactory):** centraliza a criação de ações, criptomoedas e renda fixa, junto à validação dos dados de cada tipo. Assim, o CarteiraService pode coordenar as operações sem espalhar a lógica de criação dos ativos.
+- **Factory (AtivoFactory):** centraliza os pontos de criação de ações, criptomoedas e renda fixa. Na criação de ações e criptomoedas, também valida ticker, quantidade e preço inicial. Assim, o CarteiraService pode coordenar as operações sem espalhar a lógica de criação dos ativos.
 - **Singleton (CarteiraRepository):** mantém uma única instância do repositório em memória durante a execução. A interface e o monitoramento usam a mesma carteira, evitando cópias divergentes dos ativos.
 - **Strategy (ProvedorCotacao):** define um contrato comum para buscar cotações. ProvedorApiReal e ProvedorSimulado implementam esse contrato, permitindo ao MonitorMercadoService usar a fonte real ou simulada sem depender dos detalhes de cada provedor. O modo é escolhido na inicialização; --simulado ativa o provedor de demonstração.
